@@ -58,7 +58,7 @@ class ApiKey(Base):
     project: Mapped[Project] = relationship(back_populates="keys")
 
 Base.metadata.create_all(bind=engine)
-app = FastAPI(title="API HUB", version="1.0.0", description="Plataforma central para registrar e administrar APIs de múltiplos projetos.")
+app = FastAPI(title="API HUB", version="1.1.0", description="Plataforma central para registrar e administrar APIs de múltiplos projetos.")
 
 def get_db():
     db = SessionLocal()
