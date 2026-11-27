@@ -1,5 +1,8 @@
 # API HUB
 
+**Versão da API: 1.1.0**  
+**Especificação OpenAPI: 3.1.0 (gerada nativamente pelo FastAPI).**
+
 Plataforma central para registrar e administrar APIs de múltiplos projetos.
 
 ## Recursos implementados
@@ -13,6 +16,17 @@ Plataforma central para registrar e administrar APIs de múltiplos projetos.
 - Health check em `/health`.
 
 > Segurança: o painel administrativo exige o cabeçalho `X-Admin-Token`. Configure `API_HUB_ADMIN_TOKEN` com um segredo forte. Nunca publique esse valor nem coloque-o no frontend.
+
+## Testes automatizados
+
+Os testes cobrem autenticação administrativa, ciclo de vida dos projetos, cadastro/exclusão de APIs e criação/listagem/revogação de chaves, usando banco SQLite isolado.
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
+
+O deploy executa essa suíte antes de iniciar o serviço. A especificação permanece em OpenAPI 3.1.0 porque é a versão que o FastAPI gera nativamente; apenas trocar o rótulo para 3.2.1 seria uma declaração enganosa sem suporte nativo e validação específica.
 
 ## Executar localmente
 
