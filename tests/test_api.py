@@ -48,7 +48,7 @@ def admin_client(client):
 def test_public_metadata_and_health(client):
     root = client.get("/")
     assert root.status_code == 200
-    assert root.json()["version"] == "1.1.0"
+    assert root.json()["version"] == "1.2.0"
     assert root.json()["docs"] == "/docs"
     assert client.get("/health").json()["status"] == "ok"
 
@@ -124,3 +124,16 @@ def test_project_api_and_key_lifecycle(admin_client):
     assert deleted_project.status_code == 204
     assert admin_client.get(f"/v1/projects/{project_id}/apis").status_code == 404
     assert admin_client.get(f"/v1/projects/{project_id}/keys").status_code == 404
+
+
+def test_google_oauth_routes_are_registered(client):
+    response = client.get("/v1/google/status")
+    assert response.status_code == 401
+
+
+def test_google_connect_requires_oauth_configuration(admin_client, monkeypatch):
+    for name in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI"):
+        monkeypatch.delenv(name, raising=False)
+    response = admin_client.post("/v1/google/connect")
+    assert response.status_code == 503
+    assert "GOOGLE_CLIENT_ID" in response.json()["detail"]
