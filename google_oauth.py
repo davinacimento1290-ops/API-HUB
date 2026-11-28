@@ -21,7 +21,7 @@ GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 GOOGLE_SCOPES = ["openid", "email", "profile", "https://www.googleapis.com/auth/youtube.readonly"]
 
 
-def register_google_oauth(app, Base, get_db, require_admin):
+def register_google_oauth(app, Base, engine, get_db, require_admin):
     class GoogleOAuthState(Base):
         __tablename__ = "google_oauth_states"
         state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -204,4 +204,5 @@ def register_google_oauth(app, Base, get_db, require_admin):
         return {"connected": False, "revocation_requested": revoked,
                 "message": "Credenciais locais removidas. Se o Google estiver indisponível, revogue o acesso também na sua Conta Google."}
 
+    Base.metadata.create_all(bind=engine)
     app.include_router(router)
