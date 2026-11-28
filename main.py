@@ -58,7 +58,10 @@ class ApiKey(Base):
     project: Mapped[Project] = relationship(back_populates="keys")
 
 Base.metadata.create_all(bind=engine)
-app = FastAPI(title="API HUB", version="1.1.0", description="Plataforma central para registrar e administrar APIs de múltiplos projetos.")
+app = FastAPI(title="API HUB", version="1.2.0", description="Plataforma central para registrar e administrar APIs de múltiplos projetos.")
+
+from google_oauth import register_google_oauth
+register_google_oauth(app, Base, engine, get_db, require_admin)
 
 def get_db():
     db = SessionLocal()
