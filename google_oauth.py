@@ -169,6 +169,74 @@ def register_google_oauth(app, Base, engine, get_db, require_admin):
         return {"status": "connected", "email": user["email"],
                 "scopes": token.get("scope", ""), "message": "Conta Google conectada. Nenhum token é exibido."}
 
+    @router.get("/youtube/test")
+    def youtube_test(db: Session = Depends(get_db), _: None = Depends(require_admin)):
+        """Testa o acesso real à YouTube Data API usando a conta OAuth central."""
+        account = db.get(GoogleAccount, 1)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Nenhuma conta Google conectada.")
+
+        token = fresh_token(db, account)
+        access_token = token.get("access_token")
+        if not access_token:
+            raise HTTPException(status_code=409, detail="A autorização Google não possui um access token válido.")
+
+        try:
+            response = httpx.get(
+                "https://www.googleapis.com/youtube/v3/channels",
+                params={"part": "id,snippet", "mine": "true", "maxResults": 1},
+                headers={"Authorization": "Bearer " + access_token},
+                timeout=20,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="Não foi possível alcançar a YouTube Data API.")
+
+        if response.status_code == 401:
+            raise HTTPException(status_code=502, detail="O YouTube recusou o token de acesso. Tente renovar a autorização Google.")
+        if response.status_code == 403:
+            reason = "forbidden"
+            try:
+                payload = response.json()
+                errors = payload.get("error", {}).get("errors", [])
+                if errors and isinstance(errors[0], dict):
+                    reason = errors[0].get("reason") or reason
+            except (ValueError, AttributeError):
+                pass
+            raise HTTPException(
+                status_code=502,
+                detail={
+                    "message": "A YouTube Data API recusou a consulta. Verifique se a API está ativada no projeto Google Cloud e se a quota está disponível.",
+                    "google_reason": reason,
+                },
+            )
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="A YouTube Data API retornou uma resposta inesperada.")
+
+        try:
+            payload = response.json()
+            items = payload.get("items", [])
+            if not items:
+                return {
+                    "success": True,
+                    "youtube_api": "reachable",
+                    "channel_found": False,
+                    "message": "A API respondeu corretamente, mas a conta Google autorizada não possui um canal do YouTube associado.",
+                }
+            channel = items[0]
+            snippet = channel.get("snippet", {})
+            return {
+                "success": True,
+                "youtube_api": "reachable",
+                "channel_found": True,
+                "channel": {
+                    "id": channel.get("id"),
+                    "title": snippet.get("title"),
+                },
+                "message": "Consulta real à YouTube Data API concluída.",
+            }
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(status_code=502, detail="A YouTube Data API retornou dados em formato inválido.")
+
     @router.get("/status")
     def status(db: Session = Depends(get_db), _: None = Depends(require_admin)):
         account = db.get(GoogleAccount, 1)
