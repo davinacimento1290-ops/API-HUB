@@ -48,13 +48,13 @@ def register_google_oauth(app, Base, engine, get_db, require_admin):
         return client_id, client_secret, redirect_uri
 
     def cipher():
-        key = os.getenv("GOOGLE_TOKEN_ENCRYPTION_KEY")
+        key = os.getenv("TOKEN_ENCRYPTION_KEY")
         if not key:
-            raise HTTPException(status_code=503, detail="Configure GOOGLE_TOKEN_ENCRYPTION_KEY no ambiente.")
+            raise HTTPException(status_code=503, detail="Configure TOKEN_ENCRYPTION_KEY no ambiente.")
         try:
             return Fernet(key.encode("ascii"))
         except (ValueError, TypeError):
-            raise HTTPException(status_code=503, detail="GOOGLE_TOKEN_ENCRYPTION_KEY inválida. Gere uma chave Fernet de 32 bytes.")
+            raise HTTPException(status_code=503, detail="TOKEN_ENCRYPTION_KEY inválida. Gere uma chave Fernet de 32 bytes.")
     
     def decode_token(account):
         try:
