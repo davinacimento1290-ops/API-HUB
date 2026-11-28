@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import secrets
 import time
 from datetime import datetime, timezone
@@ -168,6 +169,75 @@ def register_google_oauth(app, Base, engine, get_db, require_admin):
             raise
         return {"status": "connected", "email": user["email"],
                 "scopes": token.get("scope", ""), "message": "Conta Google conectada. Nenhum token é exibido."}
+
+    @router.get("/youtube/video")
+    def youtube_video(url: str = Query(..., min_length=8, max_length=2048),
+                      db: Session = Depends(get_db), _: None = Depends(require_admin)):
+        """Consulta metadados públicos de um vídeo; não baixa nem entrega o arquivo de mídia."""
+        from urllib.parse import urlparse, parse_qs
+
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        video_id = None
+        if host in {"youtu.be", "www.youtu.be"}:
+            video_id = parsed.path.strip("/").split("/")[0]
+        elif host in {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"}:
+            parts = [part for part in parsed.path.split("/") if part]
+            if parsed.path == "/watch":
+                video_id = parse_qs(parsed.query).get("v", [None])[0]
+            elif len(parts) >= 2 and parts[0] in {"shorts", "embed", "live"}:
+                video_id = parts[1]
+        if not video_id or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+            raise HTTPException(status_code=422, detail="Informe um link válido de vídeo do YouTube.")
+
+        account = db.get(GoogleAccount, 1)
+        if account is None:
+            raise HTTPException(status_code=404, detail="Nenhuma conta Google conectada.")
+        token = fresh_token(db, account)
+        access_token = token.get("access_token")
+        if not access_token:
+            raise HTTPException(status_code=409, detail="A autorização Google não possui um access token válido.")
+        try:
+            response = httpx.get(
+                "https://www.googleapis.com/youtube/v3/videos",
+                params={"part": "snippet,contentDetails,status", "id": video_id},
+                headers={"Authorization": "Bearer " + access_token},
+                timeout=20,
+            )
+        except httpx.HTTPError:
+            raise HTTPException(status_code=502, detail="Não foi possível alcançar a YouTube Data API.")
+        if response.status_code == 401:
+            raise HTTPException(status_code=502, detail="O YouTube recusou o token. Renove a autorização Google.")
+        if response.status_code == 403:
+            raise HTTPException(status_code=502, detail="A YouTube Data API recusou a consulta. Verifique a API e a quota no Google Cloud.")
+        if response.status_code != 200:
+            raise HTTPException(status_code=502, detail="A YouTube Data API retornou uma resposta inesperada.")
+        try:
+            items = response.json().get("items", [])
+            if not items:
+                raise HTTPException(status_code=404, detail="Vídeo não encontrado ou indisponível para consulta.")
+            item = items[0]
+            snippet = item.get("snippet", {})
+            return {
+                "success": True,
+                "video": {
+                    "id": item.get("id"),
+                    "title": snippet.get("title"),
+                    "channel": snippet.get("channelTitle"),
+                    "published_at": snippet.get("publishedAt"),
+                    "description": snippet.get("description", "")[:500],
+                    "thumbnail": (snippet.get("thumbnails", {}).get("high") or snippet.get("thumbnails", {}).get("default") or {}).get("url"),
+                    "duration": item.get("contentDetails", {}).get("duration"),
+                    "privacy_status": item.get("status", {}).get("privacyStatus"),
+                    "watch_url": "https://www.youtube.com/watch?v=" + video_id,
+                },
+                "media_download": {
+                    "available": False,
+                    "reason": "A YouTube Data API fornece metadados, não o arquivo de vídeo. Use os recursos oficiais do YouTube para baixar conteúdo próprio ou autorizado."
+                }
+            }
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(status_code=502, detail="A YouTube Data API retornou dados em formato inválido.")
 
     @router.get("/youtube/test")
     def youtube_test(db: Session = Depends(get_db), _: None = Depends(require_admin)):
