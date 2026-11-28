@@ -60,9 +60,6 @@ class ApiKey(Base):
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="API HUB", version="1.2.0", description="Plataforma central para registrar e administrar APIs de múltiplos projetos.")
 
-from google_oauth import register_google_oauth
-register_google_oauth(app, Base, engine, get_db, require_admin)
-
 def get_db():
     db = SessionLocal()
     try:
@@ -76,6 +73,9 @@ def require_admin(x_admin_token: Optional[str] = Header(default=None)):
         raise HTTPException(status_code=503, detail="Configure API_HUB_ADMIN_TOKEN no ambiente antes de usar a administração.")
     if not x_admin_token or not secrets.compare_digest(x_admin_token, expected):
         raise HTTPException(status_code=401, detail="Token administrativo inválido.")
+
+from google_oauth import register_google_oauth
+register_google_oauth(app, Base, engine, get_db, require_admin)
 
 class ProjectIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
