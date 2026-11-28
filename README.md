@@ -1,6 +1,6 @@
 # API HUB
 
-**Versão da API: 1.1.0**  
+**Versão da API: 1.2.0**  
 **Especificação OpenAPI: 3.1.0 (gerada nativamente pelo FastAPI).**
 
 Plataforma central para registrar e administrar APIs de múltiplos projetos.
@@ -13,7 +13,7 @@ Plataforma central para registrar e administrar APIs de múltiplos projetos.
 - Revogação de chaves.
 - PostgreSQL em produção e SQLite para desenvolvimento local.
 - Documentação OpenAPI/Swagger automática.
-- Health check em `/health`.
+- Health check em `/health`.\n- Conexão OAuth 2.0 de uma conta Google central, com PKCE, state de uso único e tokens criptografados.
 
 > Segurança: o painel administrativo exige o cabeçalho `X-Admin-Token`. Configure `API_HUB_ADMIN_TOKEN` com um segredo forte. Nunca publique esse valor nem coloque-o no frontend.
 
@@ -62,3 +62,27 @@ Todas exigem `X-Admin-Token`:
 ## Limite atual
 
 As definições de endpoints são metadados administrativos; este primeiro backend ainda não executa código arbitrário nem publica rotas dinâmicas criadas pelo painel. Isso será desenvolvido em uma camada isolada, com validação e controles de segurança, antes de oferecer execução de APIs personalizadas.
+
+
+## Conexão de uma conta Google
+
+A integração conecta uma única conta Google central ao backend. Ela solicita identidade básica e escopo YouTube somente leitura. **Isso não fornece uma API oficial para baixar qualquer vídeo do YouTube nem contorna bloqueios, restrições regionais ou controles da plataforma.**
+
+Configure no serviço Render, em Environment:
+
+- `GOOGLE_CLIENT_ID`: Client ID OAuth do tipo aplicação Web criado no Google Cloud.
+- `GOOGLE_CLIENT_SECRET`: segredo do cliente OAuth (somente no ambiente do servidor).
+- `GOOGLE_REDIRECT_URI`: `https://api-hub-lwnq.onrender.com/v1/google/callback` (adicione exatamente este endereço também em Authorized redirect URIs no Google Cloud).
+- `GOOGLE_TOKEN_ENCRYPTION_KEY`: chave Fernet exclusiva para criptografar tokens. Gere localmente com `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` e cole o resultado diretamente no campo secreto do Render. Não envie essa chave pelo chat nem faça commit dela.
+
+Mantenha o consentimento OAuth configurado no Google Cloud e adicione a conta como test user caso a tela de consentimento esteja em modo de teste. Em modo de teste, o Google pode limitar a validade dos refresh tokens.
+
+Todas as rotas administrativas abaixo exigem `X-Admin-Token`:
+
+- `POST /v1/google/connect`: cria um fluxo de autorização de 10 minutos e retorna a URL oficial do Google. Abra essa URL no navegador e autorize a conta.
+- `GET /v1/google/callback`: callback público protegido por state de uso único e PKCE; grava tokens criptografados e nunca os devolve.
+- `GET /v1/google/status`: mostra somente estado e e-mail conectado.
+- `POST /v1/google/refresh`: renova a autorização quando necessário.
+- `DELETE /v1/google/disconnect`: solicita revogação ao Google e remove as credenciais locais.
+
+A chave de criptografia é obrigatória para conectar, renovar ou desconectar. Guarde-a com segurança e mantenha backup: perder essa chave impede decifrar a autorização armazenada. O callback só poderá ser validado de ponta a ponta depois de configurar as credenciais OAuth reais no Google Cloud e no Render.
