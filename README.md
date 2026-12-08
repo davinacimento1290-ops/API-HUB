@@ -86,3 +86,13 @@ Todas as rotas administrativas abaixo exigem `X-Admin-Token`:
 - `DELETE /v1/google/disconnect`: solicita revogação ao Google e remove as credenciais locais.
 
 A chave de criptografia é obrigatória para conectar, renovar ou desconectar. Guarde-a com segurança e mantenha backup: perder essa chave impede decifrar a autorização armazenada. O callback só poderá ser validado de ponta a ponta depois de configurar as credenciais OAuth reais no Google Cloud e no Render.
+
+## Contas MEDIABOX (autenticação central)
+
+O API HUB também fornece autenticação de contas para aplicações clientes, sem expor o token administrativo:
+- `POST /v1/auth/register`: cria uma conta por e-mail e senha (mínimo de 10 caracteres) e inicia a sessão.
+- `POST /v1/auth/login`: autentica e emite um token Bearer aleatório.
+- `GET /v1/auth/me`: retorna o perfil da conta autenticada.
+- `POST /v1/auth/logout`: revoga a sessão atual.
+
+As senhas são armazenadas com PBKDF2-HMAC-SHA256 e salt individual. Os tokens completos são mostrados somente na criação; o banco armazena apenas o hash SHA-256. Sessões expiram em 30 dias e podem ser revogadas. Essas rotas de conta são independentes do cabeçalho administrativo `X-Admin-Token`.
