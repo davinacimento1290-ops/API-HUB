@@ -89,3 +89,14 @@ def test_account_registration_rejects_weak_password_and_bad_email(client):
 
 def test_account_me_requires_bearer_token(client):
     assert client.get("/v1/auth/me").status_code == 401
+
+def test_account_login_throttles_repeated_failures(client):
+    payload = {"email": "limit@example.com", "password": "strong-passphrase-123"}
+    assert client.post("/v1/auth/register", json=payload).status_code == 201
+
+    wrong = {"email": "limit@example.com", "password": "incorrect-password"}
+    for _ in range(7):
+        assert client.post("/v1/auth/login", json=wrong).status_code == 401
+
+    limited = client.post("/v1/auth/login", json=wrong)
+    assert limited.status_code == 429
