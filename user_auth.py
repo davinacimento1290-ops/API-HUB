@@ -74,6 +74,13 @@ def register_user_auth(app, Base, engine, get_db):
             DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
         )
 
+    class LoginThrottle(Base):
+        __tablename__ = "account_login_throttles"
+        email_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+        attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+        window_started: Mapped[float] = mapped_column(Float, nullable=False)
+        locked_until: Mapped[float] = mapped_column(Float, default=0, nullable=False)
+
     Base.metadata.create_all(bind=engine)
     router = APIRouter(prefix="/v1/auth", tags=["Account Authentication"])
 
@@ -132,9 +139,31 @@ def register_user_auth(app, Base, engine, get_db):
     @router.post("/login")
     def login(data: LoginInput, db: Session = Depends(get_db)):
         email = _normal_email(data.email)
+        now = time.time()
+        email_hash = hashlib.sha256(email.encode("utf-8")).hexdigest()
+        throttle = db.get(LoginThrottle, email_hash)
+        if throttle is not None and throttle.locked_until > now:
+            raise HTTPException(status_code=429, detail="Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.")
+        if throttle is None:
+            throttle = LoginThrottle(email_hash=email_hash, attempts=0, window_started=now, locked_until=0)
+            db.add(throttle)
+        elif now - throttle.window_started > 15 * 60:
+            throttle.attempts = 0
+            throttle.window_started = now
+            throttle.locked_until = 0
+
         user = db.scalar(select(AccountUser).where(AccountUser.email == email))
         if user is None or not user.active or not _verify_password(data.password, user.password_hash):
+            throttle.attempts += 1
+            if throttle.attempts >= 8:
+                throttle.locked_until = now + 15 * 60
+                db.commit()
+                raise HTTPException(status_code=429, detail="Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.")
+            db.commit()
             raise HTTPException(status_code=401, detail="E-mail ou senha incorretos.")
+
+        db.delete(throttle)
+        db.commit()
         return issue_session(db, user)
 
     @router.get("/me")
