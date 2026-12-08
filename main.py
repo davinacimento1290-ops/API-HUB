@@ -76,6 +76,8 @@ def require_admin(x_admin_token: Optional[str] = Header(default=None)):
 
 from google_oauth import register_google_oauth
 register_google_oauth(app, Base, engine, get_db, require_admin)
+from user_auth import register_user_auth
+register_user_auth(app, Base, engine, get_db)
 
 class ProjectIn(BaseModel):
     name: str = Field(min_length=2, max_length=100)
