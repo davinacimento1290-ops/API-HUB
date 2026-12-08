@@ -13,7 +13,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 
 TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60
 PASSWORD_ITERATIONS = 310_000
-EMAIL_RE = re.compile(r"^[^\\s@]{1,64}@[^\\s@]{1,255}\\.[^\\s@]{2,63}$")
+EMAIL_RE = re.compile(r"^[^\s@]{1,64}@[\s\S]{1,255}$")
 
 
 class RegisterInput(BaseModel):
